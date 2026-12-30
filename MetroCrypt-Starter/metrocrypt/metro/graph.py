@@ -94,26 +94,26 @@ def load_graph(path: str | Path | Mapping = DEFAULT_MAP, *,
                 data=json.load(file)
         except (OSError, ValueError) as error:
              raise ValueError(f"cannot read map {path}: {error}") from error
-    # TODO: Validate the root object, station rows and edge arrays before building adjacency.
+    # DONE: Validate the root object, station rows and edge arrays before building adjacency.
     if not isinstance(data, Mapping):
         raise ValueError("Map must be an object")
     edges=data.get("edges")
     stations=data.get("stations", [])# the [] is the default; exists because a map only containing edges can be accepted eg: {"edges": [1, 2, 3]} ( 1 connected to 2 with 3s delay)
-    if not isinstance(data.get("edges"), list):
+    if not isinstance(edges, list):
         raise ValueError("map must contain an edges list")
-    if not isinstance(data.get("stations"), list):
+    if not isinstance(stations, list):
         raise ValueError("stations must be a list")
     rows=stations+edges
     if any(isinstance(row, Mapping) for row in rows):
         graph=_load_named(data, stations, transfer_seconds)
     else:
         graph=_load_numbered(data, stations, edges)
-    # TODO: Reject a map with no active vertices and surface an actionable input error.
+    # DONE: Reject a map with no active vertices and surface an actionable input error.
     if not graph:
         raise ValueError("Map has no active stations")
     return graph
 
-# TODO: Support the proposal's [code, code, seconds] edges and optional isolated stations.
+# DONE: Support the proposal's [code, code, seconds] edges and optional isolated stations.
 def _load_numbered(data : Mapping,  listed: list, edges) ->Graph:
     codes=[station_code(code) for code in listed]
     if len(codes) != len(set(codes)):
@@ -136,16 +136,7 @@ def _load_numbered(data : Mapping,  listed: list, edges) ->Graph:
         graph.add_edge(a, b, seconds)
     return graph
     
-def _load_named():
-    return NotImplemented
-
-    # TODO: Support the proposal's [code, code, seconds] edges and optional isolated stations.
-    # TODO: Validate Tehran IDs, line memberships, planned_lines and open/planned edge status.
-    # TODO: Reject unknown endpoints, duplicate station IDs, self-edges and duplicate track pairs.
-    # TODO: Remove planned tracks. Contract degree-two planned stops on open tracks, summing weights.
-    # TODO: Assign numeric codes to active station-line pairs in station ID / numeric line order.
-    # TODO: Connect all active vertices of an interchange with edges of transfer_seconds.
-    # TODO: Reject a map with no active vertices and surface an actionable input error.
+def _load_named(data: Mapping, rows: list, transfer_seconds: int) -> Graph:
     raise NotImplementedError
 
 

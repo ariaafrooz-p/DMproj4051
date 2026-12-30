@@ -19,8 +19,10 @@ class Station:
 
     @property
     def label(self) -> str:
-        # TODO: Return the stable station_id@line label, or the bare ID for a numbered map.
-        raise NotImplementedError
+        # DONE: Return the stable station_id@line label, or the bare ID for a numbered map.
+        if self.line is None:
+            return self.id
+        return f"{self.id}@{self.line}"
 
 
 class Graph(dict[int, dict[int, int]]):
@@ -41,13 +43,17 @@ class Graph(dict[int, dict[int, int]]):
 
 
 def station_code(value: int) -> int:
-    # TODO: Accept strict integers 1..65534. Reserve 0 and 65535 for wire sentinels.
-    raise NotImplementedError
+    # DONE: Accept strict integers 1..65534. Reserve 0 and 65535 for wire sentinels.
+    if not isinstance(value, int) or value < 1 or value > 65534 or isinstance(value, bool):
+        raise ValueError(f"Invalid station code: {value!r}")
+    return value
 
 
 def positive_seconds(value: int) -> int:
-    # TODO: Reject zero, negative, floating-point, boolean and string weights.
-    raise NotImplementedError
+    # DONE: Reject zero, negative, floating-point, boolean and string weights.
+    if not isinstance(value, int) or value <= 0 or isinstance(value, bool):
+        raise ValueError(f"Invalid weight: {value!r}")
+    return value
 
 
 def load_graph(path: str | Path | Mapping = DEFAULT_MAP, *,

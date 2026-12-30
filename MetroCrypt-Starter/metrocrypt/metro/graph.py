@@ -1,5 +1,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
+from itertools import combinations
+import json
 from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
@@ -72,13 +74,71 @@ class Graph(dict[int, dict[int, int]]):
             raise ValueError(f"multiple stations match {text!r}; use one of the following : {what_labels_they_should_use} ")
         raise ValueError(f"no match was found for {text} in stations")
 
-
-
-
+# TODO: Support the proposal's [code, code, seconds] edges and optional isolated stations.
+# TODO: Validate Tehran IDs, line memberships, planned_lines and open/planned edge status.
+# TODO: Reject unknown endpoints, duplicate station IDs, self-edges and duplicate track pairs.
+# TODO: Remove planned tracks. Contract degree-two planned stops on open tracks, summing weights.
+# TODO: Assign numeric codes to active station-line pairs in station ID / numeric line order.
+# TODO: Connect all active vertices of an interchange with edges of transfer_seconds.
+# TODO: Reject a map with no active vertices and surface an actionable input error.
+# TODO: Validate the root object, station rows and edge arrays before building adjacency.
 
 def load_graph(path: str | Path | Mapping = DEFAULT_MAP, *,
                transfer_seconds: int = DEFAULT_TRANSFER_SECONDS) -> Graph:
+    positive_seconds(transfer_seconds)
+    if isinstance(path, Mapping):
+        data=path
+    else:
+        try:
+            with open(path, encoding="utf-8") as file:
+                data=json.load(file)
+        except (OSError, ValueError) as error:
+             raise ValueError(f"cannot read map {path}: {error}") from error
     # TODO: Validate the root object, station rows and edge arrays before building adjacency.
+    if not isinstance(data, Mapping):
+        raise ValueError("Map must be an object")
+    edges=data.get("edges")
+    stations=data.get("stations", [])# the [] is the default; exists because a map only containing edges can be accepted eg: {"edges": [1, 2, 3]} ( 1 connected to 2 with 3s delay)
+    if not isinstance(data.get("edges"), list):
+        raise ValueError("map must contain an edges list")
+    if not isinstance(data.get("stations"), list):
+        raise ValueError("stations must be a list")
+    rows=stations+edges
+    if any(isinstance(row, Mapping) for row in rows):
+        graph=_load_named(data, stations, transfer_seconds)
+    else:
+        graph=_load_numbered(data, stations, edges)
+    # TODO: Reject a map with no active vertices and surface an actionable input error.
+    if not graph:
+        raise ValueError("Map has no active stations")
+    return graph
+
+# TODO: Support the proposal's [code, code, seconds] edges and optional isolated stations.
+def _load_numbered(data : Mapping,  listed: list, edges) ->Graph:
+    codes=[station_code(code) for code in listed]
+    if len(codes) != len(set(codes)):
+        raise ValueError("Duplicate station code")
+
+    for row in edges:
+        if not isinstance(row, (list, tuple)) or len(row) !=3:
+            raise ValueError(f"Edge must be [code, code, seconds]: {row!r}")
+        station_code(row[0])
+        station_code(row[1])
+
+    if "stations" not in data:
+        codes=sorted({code for row in data["edges"] for code in row[:2]})
+
+    graph=Graph({code: Station(str(code), str(code)) for code in codes})
+    for a, b, seconds in data["edges"]:
+        # DONE: Reject unknown endpoints, duplicate station IDs, self-edges and duplicate track pairs. (edges)
+        if b in graph.get(a, {}):
+            raise ValueError(f"Duplicate edge: {a}, {b}")
+        graph.add_edge(a, b, seconds)
+    return graph
+    
+def _load_named():
+    return NotImplemented
+
     # TODO: Support the proposal's [code, code, seconds] edges and optional isolated stations.
     # TODO: Validate Tehran IDs, line memberships, planned_lines and open/planned edge status.
     # TODO: Reject unknown endpoints, duplicate station IDs, self-edges and duplicate track pairs.

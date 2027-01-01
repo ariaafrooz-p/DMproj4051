@@ -1,5 +1,6 @@
 from collections.abc import Iterable, Mapping, Sequence
-import heapq
+import heapq # انتخاب سریعتر کمترین زمان فعلی
+from collections import deque # یک صف دوطرفه برای پیاده‌سازی صف
 
 
 Adjacency = Mapping[int, Mapping[int, int]]
@@ -156,9 +157,39 @@ def k_shortest_paths(g: Adjacency, src: int, dst: int, k: int) -> list[Route]:
     return shortest_paths
 
 
+# TODO: Traverse with a FIFO queue and reconstruct a path with the fewest edges.
 def bfs(g: Adjacency, src: int, dst: int) -> list[int] | None:
-    # TODO: Traverse with a FIFO queue and reconstruct a path with the fewest edges.
-    raise NotImplementedError
+    # BFS -> Breadth-First Search -> جست‌وجوی سطح‌به‌سطح
+    # زمان براش مهم نیست فقط کمترین تعداد ایستگاه براش مهمه
+    if src not in g or dst not in g:
+        return None
+
+    queue = deque([src]) # نگهداری ایستگاه‌هایی که باید بررسی شوند
+    # اولین ایستگاهی که وارد صف شده، اولین ایستگاهی است که از صف خارج می‌شود.
+    # FIFO -> First In, First Out
+    visited = {src} # جلوگیری از بررسی دوباره ایستگاه‌ها
+    #          set
+    parent = {src: None} # نگهداری ایستگاه قبلی هر ایستگاه برای بازسازی مسیر
+
+    while queue:
+        current = queue.popleft() # خارج کردن اولین عضو صف (چپ‌ترین)
+
+        if current == dst:
+            path = []
+            # حرکت برعکس یعنی از مقصد به مبدا
+            while current is not None:
+                path.append(current)
+                current = parent[current]
+            # برعکس میکنیم تا عادی شود یعنی از مبدا به مقصد شود
+            return path[::-1]
+    # else:
+        for neighbor in g[current]:
+            if neighbor not in visited:
+                visited.add(neighbor)
+                parent[neighbor] = current
+                queue.append(neighbor)
+
+    return None
 
 
 def bridges(g: Adjacency) -> list[tuple[int, int]]:

@@ -192,10 +192,46 @@ def bfs(g: Adjacency, src: int, dst: int) -> list[int] | None:
     return None
 
 
+# TODO: Track discovery and low-link values for Tarjan DFS in every connected component.
+# TODO: Emit a canonical endpoint pair when removing that edge disconnects its component.
 def bridges(g: Adjacency) -> list[tuple[int, int]]:
-    # TODO: Track discovery and low-link values for Tarjan DFS in every connected component.
-    # TODO: Emit a canonical endpoint pair when removing that edge disconnects its component.
-    raise NotImplementedError
+    # یالی است که اگر آن را از گراف حذف کنیم، ارتباط بین دو بخش گراف قطع شود
+
+    discovery = {} # زمان اولین بازدید از هر ایستگاه
+    low = {} # کمک می‌کند بفهمیم آیا از یک زیرشاخه می‌توانیم به یکی از ایستگاه‌های قبلی برگردیم یا خیر
+    # برای هر ایستگاه، کمترین مقدار زمان بازدیدی را نگهداری می‌کند که آن ایستگاه از طریق مسیرهای DFS و یال‌های برگشتی می‌تواند به آن دسترسی داشته باشد
+    parent = {}
+    result = []
+    time = 0
+
+    def dfs(current):
+    # DFS -> Depth-First Search -> جست‌وجوی عمقی
+        nonlocal time
+
+        time += 1
+        discovery[current] = time
+        low[current] = time
+
+        for neighbor in g[current]:
+            # اگر همسایه بازدید نشده
+            if neighbor not in discovery:
+                parent[neighbor] = current
+                dfs(neighbor)
+
+                low[current] = min(low[current], low[neighbor])
+
+                if low[neighbor] > discovery[current]:
+                    result.append(tuple(sorted((current, neighbor))))
+            # اگر همسایه بازدید شده ولی =! والد فعلی
+            elif neighbor != parent.get(current):
+                low[current] = min(low[current], discovery[neighbor])
+# اجرای DFS برای تمام گراف
+    for station in g:
+        if station not in discovery:
+            parent[station] = None
+            dfs(station)
+
+    return sorted(result)
 
 
 # TODO: Detect a repeated station code anywhere in the observed path.

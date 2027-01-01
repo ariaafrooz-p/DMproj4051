@@ -2,8 +2,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import combinations
 import json
+import struct
 from pathlib import Path
 
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 
@@ -220,18 +222,28 @@ class ClosureNotice:
     a: int
     b: int
     signature: bytes
-
+    
     def body(self) -> bytes:
-        # TODO: Encode the sorted pair of station codes as two big-endian unsigned shorts.
-        raise NotImplementedError
-
+        # DONE: Encode the sorted pair of station codes as two big-endian unsigned shorts.
+        return struct.pack(">HH", *sorted((self.a, self.b)))
     @classmethod
     def issue(cls, a: int, b: int, key: Ed25519PrivateKey) -> "ClosureNotice":
-        # TODO: Sign the canonical notice body with the control-centre key.
-        raise NotImplementedError
-
+        # DONE: Sign the canonical notice body with the control-centre key.
+        return cls(a, b, key.sign(cls(a, b, b"").body()))
 
 def apply_closure(g: Graph, notice: ClosureNotice, control_public_key: Ed25519PublicKey) -> Graph:
-    # TODO: Validate the signature and active edge before changing adjacency.
-    # TODO: Return an independent graph with both directions removed and station codes preserved.
-    raise NotImplementedError
+    # DONE: Validate the signature and active edge before changing adjacency.
+    try:
+        control_public_key.verify(notice.signature, notice.body())
+    except InvalidSignature as error:
+        raise ValueError("closure notice has an invalid signature") from error
+    if notice.b not in g.get(notice.a, {}):
+        raise ValueError(f"no active edge between {notice.a} and {notice.b}")
+    # DONE: Return an independent graph with both directions removed and station codes preserved.
+    result = Graph(g.stations)
+    closed = {notice.a, notice.b}
+    for a, neighbors in g.items():
+        for b, seconds in neighbors.items():
+            if {a, b} != closed:
+                result.add_edge(a, b, seconds)
+    return result

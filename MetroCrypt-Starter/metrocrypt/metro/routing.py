@@ -5,10 +5,29 @@ Adjacency = Mapping[int, Mapping[int, int]]
 Route = tuple[int, list[int]]
 
 
+# TODO: Require a nonempty route over valid adjacent stations and sum each hop in order.
+# TODO: Return zero for one valid station, and count repeated edges on looped routes.
 def path_time(g: Adjacency, path: Sequence[int]) -> int:
-    # TODO: Require a nonempty route over valid adjacent stations and sum each hop in order.
-    # TODO: Return zero for one valid station, and count repeated edges on looped routes.
-    raise NotImplementedError
+    # خالی نبودن مسیر
+    if len(path) == 0:
+        raise ValueError("Path cannot be empty")
+    # وجود ایستگاه ها
+    for station in path:
+        if station not in g:
+            raise ValueError("Path contains an unknown station")
+    # مجموع زمان
+    total_time = 0
+    # متوالی بودن ایستگاه ها
+    for i in range(len(path) - 1):
+        current_station = path[i]
+        next_station = path[i + 1]
+
+        if next_station not in g[current_station]:
+            raise ValueError("Two consecutive stations are not connected")
+
+        total_time += g[current_station][next_station] # وزن یال
+
+    return total_time
 
 
 def dijkstra(g: Adjacency, src: int, dst: int, banned_edges: Iterable[tuple[int, int]] = (),
@@ -38,6 +57,6 @@ def bridges(g: Adjacency) -> list[tuple[int, int]]:
     raise NotImplementedError
 
 
+# TODO: Detect a repeated station code anywhere in the observed path.
 def has_loop(path: Sequence[int]) -> bool:
-    # TODO: Detect a repeated station code anywhere in the observed path.
-    raise NotImplementedError
+    return len(path) != len(set(path))

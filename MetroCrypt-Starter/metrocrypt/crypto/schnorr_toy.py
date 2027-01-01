@@ -70,7 +70,7 @@ class ToySigner:
             raise TypeError("Message must be bytes")
 
         if len(self._unused_nonces) == 0:
-            raise RuntimeError("No unused nonces remaining")
+            raise ValueError("No unused nonces remaining")
 
         nonce = min(self._unused_nonces)
         self._unused_nonces.remove(nonce)
@@ -85,6 +85,26 @@ class ToySigner:
         return r, s
 
 
+# TODO: Rebuild the challenge and verify the commitment and response.
 def verify(y: int, message: bytes, signature: tuple[int, int]) -> bool:
-    # TODO: Rebuild the challenge and verify the commitment and response.
-    raise NotImplementedError
+    if not isinstance(message, bytes):
+        return False
+
+    if not isinstance(signature, tuple) or len(signature) != 2:
+        return False
+
+    r, s = signature
+
+    if not isinstance(r, int) or isinstance(r, bool):
+        return False
+
+    if not isinstance(s, int) or isinstance(s, bool):
+        return False
+
+    if not (1 <= r < P and 0 <= s < Q):
+        return False
+
+    challenge_data = r.to_bytes(1, "big") + message
+    e = int.from_bytes(hashlib.sha256(challenge_data).digest(), "big") % Q
+
+    return verify_equation(P, Q, G, y, r, e, s)

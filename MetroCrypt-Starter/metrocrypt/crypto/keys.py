@@ -120,11 +120,74 @@ def generate_keys(stations: Iterable[int], public_path: str | Path | None = None
 
     return result
 
+def _raw_public_bytes(key) -> bytes:
+    return key.public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
 
 def save_public_keys(directory: PublicDirectory, path: str | Path) -> None:
-    # TODO: Encode each raw 32-byte public key as hex and station codes as decimal strings.
-    # TODO: Write the four sections ali, mohsen, stations and control in UTF-8 JSON.
-    raise NotImplementedError
+    if not isinstance(directory, PublicDirectory):
+        raise ValueError("Invalid public directory")
+
+    # Validate station codes and key types.
+    if not isinstance(directory.stations, Mapping):
+        raise ValueError("Invalid stations mapping")
+
+    ali = directory.ali
+    mohsen = directory.mohsen
+
+    if not isinstance(ali, PublicEndpoint):
+        raise ValueError("Invalid Ali public keys")
+
+    if not isinstance(mohsen, PublicEndpoint):
+        raise ValueError("Invalid Mohsen public keys")
+
+    if not isinstance(ali.exchange, X25519PublicKey):
+        raise ValueError("Invalid Ali exchange key")
+
+    if not isinstance(ali.signing, Ed25519PublicKey):
+        raise ValueError("Invalid Ali signing key")
+
+    if not isinstance(mohsen.exchange, X25519PublicKey):
+        raise ValueError("Invalid Mohsen exchange key")
+
+    if not isinstance(mohsen.signing, Ed25519PublicKey):
+        raise ValueError("Invalid Mohsen signing key")
+
+    if not isinstance(directory.control, Ed25519PublicKey):
+        raise ValueError("Invalid control key")
+
+    stations_data = {}
+
+    for code, key in directory.stations.items():
+        _validate_station_code(code)
+
+        if not isinstance(key, Ed25519PublicKey):
+            raise ValueError("Invalid station public key")
+
+        stations_data[str(code)] = _raw_public_bytes(key).hex()
+
+    data = {
+        "ali": {
+            "x25519": _raw_public_bytes(ali.exchange).hex(),
+            "ed25519": _raw_public_bytes(ali.signing).hex(),
+        },
+        "mohsen": {
+            "x25519": _raw_public_bytes(mohsen.exchange).hex(),
+            "ed25519": _raw_public_bytes(mohsen.signing).hex(),
+        },
+        "stations": stations_data,
+        "control": _raw_public_bytes(directory.control).hex(),
+    }
+
+    file_path = Path(path)
+
+    file_path.write_text(
+        json.dumps(data, indent=4),
+        encoding="utf-8",
+    )
+    
 
 
 def load_public_keys(path: str | Path) -> PublicDirectory:

@@ -42,9 +42,22 @@ def swap_stamps(packet: Passport, first: int, second: int) -> Passport:
 
     return replace(packet, records=tuple(records))
 
+
 def invalid_stamp_signature(packet: Passport, index: int) -> Passport:
-    # TODO: Prepare a stamp with an invalid signature for scenario 12.
-    raise NotImplementedError
+    records = list(packet.records)
+
+    signature = records[index].sig_i
+
+    damaged_signature = bytes([signature[0] ^ 1]) + signature[1:]
+
+    records[index] = replace(
+        records[index],
+        sig_i=damaged_signature
+    )
+
+    return replace(packet, records=tuple(records))
+
+
 def damaged_ciphertext(packet: Passport) -> Passport:
     # TODO: Flip one ciphertext bit in a sample for scenario 13.
     raise NotImplementedError

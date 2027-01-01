@@ -2,8 +2,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import combinations
 import json
+import struct
 from pathlib import Path
 
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 
@@ -136,8 +138,83 @@ def _load_numbered(data : Mapping,  listed: list, edges) ->Graph:
         graph.add_edge(a, b, seconds)
     return graph
     
-def _load_named(data: Mapping, rows: list, transfer_seconds: int) -> Graph:
-    raise NotImplementedError
+def _load_named(all_data_dict: Mapping, stations: list, transfer_seconds: int) -> Graph:
+    names = {}      # station id -> name
+    vertices = set()  # (station id, line)
+    planned = set()   # (station id, line) not open yet
+    # DONE: Validate Tehran IDs, line memberships, planned_lines and open/planned edge status. (stations)
+    for station in stations:
+        if not isinstance(station, Mapping):
+            raise ValueError(f"Station must be an object: {station!r}")
+        station_id, name = station.get("id"), station.get("name")
+        lines, closed = station.get("lines"), station.get("planned_lines", [])
+        if not all(isinstance(text, str) and text for text in (station_id, name)):
+            raise ValueError(f"Station needs a text id and name: {station!r}")
+        # DONE: Reject duplicate station IDs.
+        if station_id in names:
+            raise ValueError(f"Duplicate station id: {station_id}")
+        if not isinstance(lines, list) or not isinstance(closed, list) or not all(
+                isinstance(line, str) and line.isdecimal() for line in lines + closed):
+            raise ValueError(f"Invalid lines for station {station_id}")
+        if not set(closed) <= set(lines):
+            raise ValueError(f"planned_lines not in lines for station {station_id}")
+        names[station_id] = name
+        # A line can be listed twice where it branches; sets keep one copy.
+        vertices.update((station_id, line) for line in lines)
+        planned.update((station_id, line) for line in closed)
+
+    # DONE: Validate Tehran IDs, line memberships, planned_lines and open/planned edge status. (edges)
+    tracks = {vertex: {} for vertex in vertices}
+    seen = set()
+    for edge in all_data_dict["edges"]:
+        if not isinstance(edge, Mapping):
+            raise ValueError(f"Edge must be an object: {edge!r}")
+        a_id, b_id, line = edge.get("a"), edge.get("b"), edge.get("line")
+        if not all(isinstance(text, str) for text in (a_id, b_id, line)):
+            raise ValueError(f"Invalid edge: {edge!r}")
+        a, b = (a_id, line), (b_id, line)
+        # DONE: Reject self-edges and duplicate track pairs. (edges)
+        if a not in tracks or b not in tracks:
+            raise ValueError(f"Unknown station or line in edge: {edge!r}")
+        if a == b or frozenset((a, b)) in seen:
+            raise ValueError(f"Self-edge or duplicate track: {edge!r}")
+        seen.add(frozenset((a, b)))
+        seconds = positive_seconds(edge.get("min_seconds"))
+        if edge.get("status") not in ("open", "planned"):
+            raise ValueError(f"Invalid edge status: {edge!r}")
+        # DONE: Remove planned tracks. Contract degree-two planned stops on open tracks, summing weights. (planned tracks)
+        if edge["status"] == "open":
+            tracks[a][b] = tracks[b][a] = seconds
+
+    # Skip over planned stops: A - X - B becomes A - B.
+    # DONE: Remove planned tracks. Contract degree-two planned stops on open tracks, summing weights. (planned stops)
+    for stop in sorted(planned):
+        neighbors = tracks.pop(stop)
+        if not neighbors:
+            continue
+        if len(neighbors) != 2:
+            #we could also continue here since this is the conditions for the end of a line but since no planed stops with 1 connected is mentioned we leave leave it like this so it can be found later and not in the wind
+            raise ValueError(f"Planned stop {stop} must have 0 or 2 open tracks")
+        (a, first), (b, second) = neighbors.items()
+        del tracks[a][stop], tracks[b][stop]
+        if b in tracks[a]:
+            raise ValueError(f"Removing {stop} would duplicate a track")
+        tracks[a][b] = tracks[b][a] = first + second
+
+    # DONE: Assign numeric codes to active station-line pairs in station ID / numeric line order.
+    ordered = sorted(tracks, key=lambda vertex: (vertex[0], int(vertex[1])))
+    codes = {vertex: code for code, vertex in enumerate(ordered, start=1)}
+    graph = Graph({code: Station(station_id, names[station_id], line)
+                   for (station_id, line), code in codes.items()})
+    for a, neighbors in tracks.items():
+        for b, seconds in neighbors.items():
+            if codes[a] < codes[b]:
+                graph.add_edge(codes[a], codes[b], seconds)
+    # DONE: Connect all active vertices of an interchange with edges of transfer_seconds.
+    for a, b in combinations(ordered, 2):
+        if a[0] == b[0]:
+            graph.add_edge(codes[a], codes[b], transfer_seconds)
+    return graph
 
 
 @dataclass(frozen=True)
@@ -145,18 +222,28 @@ class ClosureNotice:
     a: int
     b: int
     signature: bytes
-
+    
     def body(self) -> bytes:
-        # TODO: Encode the sorted pair of station codes as two big-endian unsigned shorts.
-        raise NotImplementedError
-
+        # DONE: Encode the sorted pair of station codes as two big-endian unsigned shorts.
+        return struct.pack(">HH", *sorted((self.a, self.b)))
     @classmethod
     def issue(cls, a: int, b: int, key: Ed25519PrivateKey) -> "ClosureNotice":
-        # TODO: Sign the canonical notice body with the control-centre key.
-        raise NotImplementedError
-
+        # DONE: Sign the canonical notice body with the control-centre key.
+        return cls(a, b, key.sign(cls(a, b, b"").body()))
 
 def apply_closure(g: Graph, notice: ClosureNotice, control_public_key: Ed25519PublicKey) -> Graph:
-    # TODO: Validate the signature and active edge before changing adjacency.
-    # TODO: Return an independent graph with both directions removed and station codes preserved.
-    raise NotImplementedError
+    # DONE: Validate the signature and active edge before changing adjacency.
+    try:
+        control_public_key.verify(notice.signature, notice.body())
+    except InvalidSignature as error:
+        raise ValueError("closure notice has an invalid signature") from error
+    if notice.b not in g.get(notice.a, {}):
+        raise ValueError(f"no active edge between {notice.a} and {notice.b}")
+    # DONE: Return an independent graph with both directions removed and station codes preserved.
+    result = Graph(g.stations)
+    closed = {notice.a, notice.b}
+    for a, neighbors in g.items():
+        for b, seconds in neighbors.items():
+            if {a, b} != closed:
+                result.add_edge(a, b, seconds)
+    return result

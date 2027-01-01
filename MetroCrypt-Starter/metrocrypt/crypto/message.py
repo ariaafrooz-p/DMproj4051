@@ -33,8 +33,14 @@ def derive_key(my_private: X25519PrivateKey, peer_public: X25519PublicKey, msg_i
 
 
 def associated_data(msg_id: bytes, a: int, b: int) -> bytes:
-    # TODO: Concatenate msg_id and the two station codes encoded as >HH.
-    raise NotImplementedError
+    if len(msg_id) != MESSAGE_ID_BYTES:
+        raise ValueError("Invalid message ID length")
+
+    if not (0 <= a <= 65535 and 0 <= b <= 65535):
+        raise ValueError("Invalid station code")
+
+    return msg_id + a.to_bytes(2, "big") + b.to_bytes(2, "big")
+    
 
 
 def seal(key: bytes, message: str, aad: bytes) -> tuple[bytes, bytes, bytes]:

@@ -190,8 +190,117 @@ def save_public_keys(directory: PublicDirectory, path: str | Path) -> None:
     
 
 
+def _decode_public_key(value: str, key_class):
+    if not isinstance(value, str):
+        raise ValueError("Public key must be a hexadecimal string")
+
+    try:
+        raw = bytes.fromhex(value)
+    except ValueError:
+        raise ValueError("Invalid hexadecimal public key")
+
+    if len(raw) != 32:
+        raise ValueError("Public key must contain exactly 32 bytes")
+
+    try:
+        return key_class.from_public_bytes(raw)
+    except (ValueError, TypeError):
+        raise ValueError("Invalid public key")
+
+
 def load_public_keys(path: str | Path) -> PublicDirectory:
-    # TODO: Validate the directory shape, station codes, hex data and raw key sizes.
-    # TODO: Reconstruct the correct public-key class for each role and algorithm.
-    raise NotImplementedError
+
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("Cannot read public keys file")
+
+    if not isinstance(data, dict):
+        raise ValueError("Invalid public directory")
+
+    required_sections = {"ali", "mohsen", "stations", "control"}
+
+    if set(data.keys()) != required_sections:
+        raise ValueError("Invalid public directory sections")
+
+    # Validate Ali's keys.
+    ali_data = data["ali"]
+
+    if not isinstance(ali_data, dict):
+        raise ValueError("Invalid Ali section")
+
+    if set(ali_data.keys()) != {"x25519", "ed25519"}:
+        raise ValueError("Invalid Ali keys")
+
+    ali = PublicEndpoint(
+        exchange=_decode_public_key(
+            ali_data["x25519"],
+            X25519PublicKey,
+        ),
+        signing=_decode_public_key(
+            ali_data["ed25519"],
+            Ed25519PublicKey,
+        ),
+    )
+
+    # Validate Mohsen's keys.
+    mohsen_data = data["mohsen"]
+
+    if not isinstance(mohsen_data, dict):
+        raise ValueError("Invalid Mohsen section")
+
+    if set(mohsen_data.keys()) != {"x25519", "ed25519"}:
+        raise ValueError("Invalid Mohsen keys")
+
+    mohsen = PublicEndpoint(
+        exchange=_decode_public_key(
+            mohsen_data["x25519"],
+            X25519PublicKey,
+        ),
+        signing=_decode_public_key(
+            mohsen_data["ed25519"],
+            Ed25519PublicKey,
+        ),
+    )
+
+    # Validate station keys.
+    stations_data = data["stations"]
+
+    if not isinstance(stations_data, dict):
+        raise ValueError("Invalid stations section")
+
+    station_keys = {}
+
+    for code_string, encoded_key in stations_data.items():
+
+        if not isinstance(code_string, str):
+            raise ValueError("Invalid station code")
+
+        try:
+            code = int(code_string)
+        except ValueError:
+            raise ValueError("Invalid station code")
+
+        _validate_station_code(code)
+
+        if str(code) != code_string:
+            raise ValueError("Station codes must be decimal strings")
+
+        station_keys[code] = _decode_public_key(
+            encoded_key,
+            Ed25519PublicKey,
+        )
+
+    # Validate control key.
+    control = _decode_public_key(
+        data["control"],
+        Ed25519PublicKey,
+    )
+
+    return PublicDirectory(
+        ali=ali,
+        mohsen=mohsen,
+        stations=station_keys,
+        control=control,
+    )
 

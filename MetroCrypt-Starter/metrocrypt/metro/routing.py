@@ -1,4 +1,5 @@
 from collections.abc import Iterable, Mapping, Sequence
+import heapq
 
 
 Adjacency = Mapping[int, Mapping[int, int]]
@@ -30,12 +31,64 @@ def path_time(g: Adjacency, path: Sequence[int]) -> int:
     return total_time
 
 
-def dijkstra(g: Adjacency, src: int, dst: int, banned_edges: Iterable[tuple[int, int]] = (),
-             banned_nodes: Iterable[int] = ()) -> Route | None:
-    # TODO: Use heapq, a distance map and predecessor links to compute weighted shortest paths.
-    # TODO: Ignore stale queue entries, excluded nodes and the specified outgoing spur edges.
-    # TODO: Reconstruct the path from dst, handling equal endpoints and unreachable destinations.
-    raise NotImplementedError
+# TODO: Use heapq, a distance map and predecessor links to compute weighted shortest paths.
+# TODO: Ignore stale queue entries, excluded nodes and the specified outgoing spur edges.
+# TODO: Reconstruct the path from dst, handling equal endpoints and unreachable destinations.
+def dijkstra(
+    g: Adjacency,
+    src: int, # مبدا
+    dst: int, # مقصد
+    banned_edges=(),
+    banned_nodes=()
+) -> Route | None:
+    # وجود مبدا و مقصد
+    if src not in g or dst not in g:
+        return None
+    # بررسی عضویت در set به‌طور میانگین O(1) است؛ درحالی‌که بررسی عضویت در لیست به‌طور معمول O(n) زمان می‌برد
+    banned_edges = set(banned_edges)
+    banned_nodes = set(banned_nodes)
+    # مبدا و مقصد نباید بن باشند
+    if src in banned_nodes or dst in banned_nodes:
+        return None
+    # مبدا و مقصد برابر
+    if src == dst:
+        return (0, [src])
+    # ساخت صف
+    queue = [ (0,(src,),src) ] # به ترتیب از چپ به راست : زمان - مسیر طی شده - نقطه کنونی
+    best = {src: (0, (src,))} # بهترین مسیر تا ایستگاه
+    # بررسی تا وقتی که صف خالی نشده
+    while queue:
+        distance, path, current = heapq.heappop(queue) # خارج کردن کوچک‌ترین عضو صف
+
+        if best.get(current) != (distance, path):
+            continue
+        # تمام شدن کار با رسیدن به مقصد
+        if current == dst:
+            return (distance, list(path))
+
+        for neighbor, weight in g[current].items():
+            if neighbor in banned_nodes:
+                continue
+
+            if (current, neighbor) in banned_edges:
+                continue
+            # رد کردن ایستگاه تکراری
+            if neighbor in path:
+                continue
+
+            new_distance = distance + weight
+            new_path = path + (neighbor,)
+            candidate = (new_distance, new_path)
+
+            if neighbor not in best or candidate < best[neighbor]:
+                best[neighbor] = candidate
+                # وارد کردن
+                heapq.heappush(
+                    queue,
+                    (new_distance, new_path, neighbor)
+                )
+
+    return None
 
 
 def k_shortest_paths(g: Adjacency, src: int, dst: int, k: int) -> list[Route]:

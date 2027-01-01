@@ -91,12 +91,69 @@ def dijkstra(
     return None
 
 
+# TODO: Start with Dijkstra and generate spur paths for each root prefix as in Yen.
+# TODO: Exclude previously used continuations of that prefix and earlier root vertices.
+# TODO: Keep one candidate heap across iterations. Remove duplicate paths, including ties.
+# TODO: Stop at k or an empty heap. Keep equal-cost routes as distinct simple paths.
 def k_shortest_paths(g: Adjacency, src: int, dst: int, k: int) -> list[Route]:
-    # TODO: Start with Dijkstra and generate spur paths for each root prefix as in Yen.
-    # TODO: Exclude previously used continuations of that prefix and earlier root vertices.
-    # TODO: Keep one candidate heap across iterations. Remove duplicate paths, including ties.
-    # TODO: Stop at k or an empty heap. Keep equal-cost routes as distinct simple paths.
-    raise NotImplementedError
+    if k <= 0:
+        return []
+
+    first_path = dijkstra(g, src, dst)
+
+    if first_path is None:
+        return []
+
+    shortest_paths = [first_path]
+    candidates = []
+    candidate_paths = set()
+
+    for _ in range(1, k):
+        previous_path = shortest_paths[-1][1]
+
+        for i in range(len(previous_path) - 1):
+            root_path = previous_path[:i + 1]
+            spur_node = root_path[-1]
+
+            banned_edges = set()
+            banned_nodes = set(root_path[:-1])
+
+            for cost, path in shortest_paths:
+                if path[:i + 1] == root_path and len(path) > i + 1:
+                    banned_edges.add((path[i], path[i + 1]))
+
+            spur_result = dijkstra(
+                g,
+                spur_node,
+                dst,
+                banned_edges,
+                banned_nodes
+            )
+
+            if spur_result is None:
+                continue
+
+            spur_path = spur_result[1]
+            total_path = root_path[:-1] + spur_path
+            total_path_tuple = tuple(total_path)
+
+            if total_path_tuple in candidate_paths:
+                continue
+
+            total_cost = path_time(g, total_path)
+            heapq.heappush(
+                candidates,
+                (total_cost, total_path_tuple)
+            )
+            candidate_paths.add(total_path_tuple)
+
+        if not candidates:
+            break
+
+        cost, path = heapq.heappop(candidates)
+        shortest_paths.append((cost, list(path)))
+
+    return shortest_paths
 
 
 def bfs(g: Adjacency, src: int, dst: int) -> list[int] | None:

@@ -59,8 +59,26 @@ def invalid_stamp_signature(packet: Passport, index: int) -> Passport:
 
 
 def damaged_ciphertext(packet: Passport) -> Passport:
-    # TODO: Flip one ciphertext bit in a sample for scenario 13.
-    raise NotImplementedError
+    ciphertext = packet.header.C
+
+    damaged = bytes([ciphertext[0] ^ 1]) + ciphertext[1:]
+
+    header = replace(
+        packet.header,
+        C=damaged
+    )
+
+    return replace(packet, header=header)
+
+
 def damaged_tag(packet: Passport) -> Passport:
-    # TODO: Flip one tag bit in a sample for scenario 14.
-    raise NotImplementedError
+    tag = packet.header.tag
+
+    damaged = bytes([tag[0] ^ 1]) + tag[1:]
+
+    header = replace(
+        packet.header,
+        tag=damaged
+    )
+
+    return replace(packet, header=header)

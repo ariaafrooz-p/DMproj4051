@@ -1,6 +1,9 @@
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
-
-
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.exceptions import InvalidTag
+import os
 MESSAGE_ID_BYTES = 16
 NONCE_BYTES = 12
 TAG_BYTES = 16
@@ -16,9 +19,17 @@ class MessageTextError(MessageError):
 
 
 def derive_key(my_private: X25519PrivateKey, peer_public: X25519PublicKey, msg_id: bytes) -> bytes:
-    # TODO: Validate the 16-byte message ID, exchange with X25519 and use HKDF-SHA256.
-    # TODO: Use msg_id as salt, b"MetroCrypt/v1" as info and a 32-byte output.
-    raise NotImplementedError
+    if not isinstance(msg_id, bytes) or len(msg_id) != MESSAGE_ID_BYTES:
+        raise ValueError("Invalid message ID")
+
+    shared_secret = my_private.exchange(peer_public)
+
+    return HKDF(
+        algorithm=hashes.SHA256(),
+        length=KEY_BYTES,
+        salt=msg_id,
+        info=b"MetroCrypt/v1"
+    ).derive(shared_secret)
 
 
 def associated_data(msg_id: bytes, a: int, b: int) -> bytes:

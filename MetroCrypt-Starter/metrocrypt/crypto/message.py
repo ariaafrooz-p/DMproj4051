@@ -44,13 +44,33 @@ def associated_data(msg_id: bytes, a: int, b: int) -> bytes:
 
 
 def seal(key: bytes, message: str, aad: bytes) -> tuple[bytes, bytes, bytes]:
-    # TODO: Encode the text as UTF-8 and generate a fresh 12-byte nonce.
-    # TODO: Encrypt with AES-256-GCM and return (nonce, ciphertext, separate 16-byte tag).
-    raise NotImplementedError
+    if len(key) != KEY_BYTES:
+        raise ValueError("Invalid key length")
 
+    nonce = os.urandom(NONCE_BYTES)
+    plaintext = message.encode("utf-8")
+
+    encrypted = AESGCM(key).encrypt(nonce, plaintext, aad)
+
+    ciphertext = encrypted[:-TAG_BYTES]
+    tag = encrypted[-TAG_BYTES:]
+
+    return nonce, ciphertext, tag
+ 
 
 def open_message(key: bytes, nonce: bytes, c: bytes, tag: bytes, aad: bytes) -> str:
-    # TODO: Check field lengths and authenticate with the original nonce, ciphertext, tag and AAD.
-    # TODO: Convert an authentication failure to MessageError, then decode authenticated UTF-8.
-    # TODO: Raise MessageTextError if the authenticated bytes are not valid UTF-8.
-    raise NotImplementedError
+    if len(key) != KEY_BYTES:
+        raise MessageError("Invalid key length")
+
+    if len(nonce) != NONCE_BYTES or len(tag) != TAG_BYTES:
+        raise MessageError("Invalid nonce or tag length")
+
+    try:
+        plaintext = AESGCM(key).decrypt(nonce, c + tag, aad)
+    except InvalidTag:
+        raise MessageError("Message authentication failed")
+
+    try:
+        return plaintext.decode("utf-8")
+    except UnicodeDecodeError:
+        raise MessageTextError("Invalid UTF-8 message")

@@ -104,24 +104,24 @@ def k_shortest_paths(g: Adjacency, src: int, dst: int, k: int) -> list[Route]:
     if first_path is None:
         return []
 
-    shortest_paths = [first_path]
-    candidates = []
-    candidate_paths = set()
+    shortest_paths = [first_path] # برترین مسیر ها
+    candidates = [] # تمام مسیر های ساخته شده
+    candidate_paths = set() # جلوگیری از تکراری بودن
 
-    for _ in range(1, k):
-        previous_path = shortest_paths[-1][1]
+    for _ in range(1, k): # 1,2,3,...,k-1 -> yen / k -> dijkstra
+        previous_path = shortest_paths[-1][1] # اخرین مسیر
 
         for i in range(len(previous_path) - 1):
-            root_path = previous_path[:i + 1]
-            spur_node = root_path[-1]
+            root_path = previous_path[:i + 1] # انتخاب بخشی از مسیر قبلی و ثابت موندن اون بخش
+            spur_node = root_path[-1] # جایگزین کردن مسیر با چیز های جدید برای ساخت مسیر جدید
 
             banned_edges = set()
-            banned_nodes = set(root_path[:-1])
-
+            banned_nodes = set(root_path[:-1]) # بن کردن قبلی ها => جلوگیری از ایجاد حلقه
+            # جلوگیری از تولید دوباره مسیرهای قبلی
             for cost, path in shortest_paths:
                 if path[:i + 1] == root_path and len(path) > i + 1:
                     banned_edges.add((path[i], path[i + 1]))
-
+            # پیدا کردن مسیر جایگزین
             spur_result = dijkstra(
                 g,
                 spur_node,
@@ -135,7 +135,7 @@ def k_shortest_paths(g: Adjacency, src: int, dst: int, k: int) -> list[Route]:
 
             spur_path = spur_result[1]
             total_path = root_path[:-1] + spur_path
-            total_path_tuple = tuple(total_path)
+            total_path_tuple = tuple(total_path) # لیست‌ها قابل ذخیره شدن در مجموعه نیستند چون تغییرپذیرند
 
             if total_path_tuple in candidate_paths:
                 continue

@@ -1,6 +1,9 @@
 """Small-integer exercises for the proposal's teaching examples."""
 
 
+import hashlib # محاسبه هش SHA-256
+
+
 P, Q, G = 23, 11, 2
 
 
@@ -48,14 +51,38 @@ def verify_equation(p: int, q: int, g: int, y: int, r: int, e: int, s: int) -> b
 
 
 class ToySigner:
+    # TODO: Validate the toy private scalar, set the public value and track unused toy nonces.
     def __init__(self, x: int):
-        # TODO: Validate the toy private scalar, set the public value and track unused toy nonces.
-        raise NotImplementedError
+        # اعتبار سنجی کلید خصوصی
+        if not isinstance(x, int) or isinstance(x, bool) or not (1 <= x < Q):
+            raise ValueError("Private key must be between 1 and Q-1")
+        # ذخیره کلید خصوصی
+        self.x = x
+        # ساخت کلید عمومی
+        self.public = pow(G, x, P)
+        # ساخت مجموعه نانس های استفاده نشده
+        self._unused_nonces = set(range(1, Q))
 
+    # TODO: Reserve a fresh toy nonce, hash the commitment and message to form the challenge.
+    # TODO: Build the response and fail clearly once the finite nonce pool has been used up.
     def sign(self, message: bytes) -> tuple[int, int]:
-        # TODO: Reserve a fresh toy nonce, hash the commitment and message to form the challenge.
-        # TODO: Build the response and fail clearly once the finite nonce pool has been used up.
-        raise NotImplementedError
+        if not isinstance(message, bytes):
+            raise TypeError("Message must be bytes")
+
+        if len(self._unused_nonces) == 0:
+            raise RuntimeError("No unused nonces remaining")
+
+        nonce = min(self._unused_nonces)
+        self._unused_nonces.remove(nonce)
+
+        r = pow(G, nonce, P)
+        # r.to_bytes(length, byteorder) / length -> 1 byte -> 0 <= max r = 22 , p = 23 <= 255
+        challenge_data = r.to_bytes(1, "big") + message
+        e = int.from_bytes(hashlib.sha256(challenge_data).digest(), "big") % Q
+        # r -> byte -> +message -> bit -> byte -> int -> Q
+        s = (nonce + e * self.x) % Q
+
+        return r, s
 
 
 def verify(y: int, message: bytes, signature: tuple[int, int]) -> bool:

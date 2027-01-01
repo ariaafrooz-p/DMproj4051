@@ -59,10 +59,66 @@ def _validate_station_code(code: int) -> None:
         raise ValueError("Invalid station code")
 
 def generate_keys(stations: Iterable[int], public_path: str | Path | None = None) -> Keys:
-    # TODO: Validate station codes and generate independent Ed25519 keys for each station and control.
-    # TODO: Give Ali and Mohsen both key pairs. Derive a directory of public keys from these identities.
-    # TODO: Save the public directory when a path is supplied.
-    raise NotImplementedError
+    if isinstance(stations, (str, bytes)):
+        raise ValueError("Stations must be an iterable of integer codes")
+
+    try:
+        station_codes = list(stations)
+    except TypeError:
+        raise ValueError("Invalid stations")
+
+    seen = set()
+
+    for code in station_codes:
+        _validate_station_code(code)
+
+        if code in seen:
+            raise ValueError("Duplicate station code")
+
+        seen.add(code)
+
+    # Generate independent endpoint keys.
+    ali = EndpointKeys.generate()
+    mohsen = EndpointKeys.generate()
+
+    # Generate an independent signing key for every station.
+    station_keys = {
+        code: Ed25519PrivateKey.generate()
+        for code in station_codes
+    }
+
+    # Generate the control signing key.
+    control_key = Ed25519PrivateKey.generate()
+
+    # Build the public directory.
+    public_directory = PublicDirectory(
+        ali=PublicEndpoint(
+            exchange=ali.exchange.public_key(),
+            signing=ali.signing.public_key(),
+        ),
+        mohsen=PublicEndpoint(
+            exchange=mohsen.exchange.public_key(),
+            signing=mohsen.signing.public_key(),
+        ),
+        stations={
+            code: key.public_key()
+            for code, key in station_keys.items()
+        },
+        control=control_key.public_key(),
+    )
+
+    result = Keys(
+        ali=ali,
+        mohsen=mohsen,
+        stations=station_keys,
+        control=control_key,
+        public=public_directory,
+    )
+
+    if public_path is not None:
+        save_public_keys(public_directory, public_path)
+
+    return result
 
 
 def save_public_keys(directory: PublicDirectory, path: str | Path) -> None:
